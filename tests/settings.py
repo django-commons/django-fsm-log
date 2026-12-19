@@ -5,8 +5,22 @@ DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.sqlite3",
         "NAME": os.path.join(BASE_DIR, "db.sqlite3"),
-    }
+    },
+    "users": {
+        "ENGINE": "django.db.backends.sqlite3",
+        "NAME": ":memory:",
+    },
 }
+
+
+class StateLogRouter:
+    def allow_migrate(self, db, app_label, **hints):
+        if app_label == "django_fsm_log":
+            return db == "default"
+        return None
+
+
+DATABASE_ROUTERS = [StateLogRouter()]
 INSTALLED_APPS = [
     "django.contrib.admin",
     "django.contrib.auth",

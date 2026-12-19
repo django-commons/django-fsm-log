@@ -1,11 +1,20 @@
 from django.contrib.contenttypes.fields import GenericForeignKey
 from django.contrib.contenttypes.models import ContentType
-from django.db import models
+from django.db import models, router
 from django.utils.timezone import now
 from django_fsm import FSMFieldMixin, FSMIntegerField
 
 from .conf import settings
 from .managers import StateLogManager
+
+
+def set_null_if_migratable(collector, field, sub_objs, using):
+    if router.allow_migrate_model(using, field.model):
+        models.SET_NULL(collector, field, sub_objs, using)
+
+
+# Let the router decide before Django queries the related table.
+set_null_if_migratable.lazy_sub_objs = True
 
 
 class StateLog(models.Model):
@@ -14,7 +23,7 @@ class StateLog(models.Model):
         getattr(settings, "AUTH_USER_MODEL", "auth.User"),
         blank=True,
         null=True,
-        on_delete=models.SET_NULL,
+        on_delete=set_null_if_migratable,
     )
     source_state = models.CharField(max_length=255, db_index=True, null=True, blank=True, default=None)  # noqa:DJ001
     state = models.CharField("Target state", max_length=255, db_index=True)

@@ -56,6 +56,25 @@ def test_by_is_none_when_not_set_in_transition(article):
     assert log.by is None
 
 
+@pytest.mark.django_db(databases=["default", "users"])
+def test_delete_user_without_state_log_table(article, user, django_user_model):
+    article.submit(by=user)
+    other_user = django_user_model.objects.using("users").create(pk=user.pk, username="other")
+
+    other_user.delete()
+
+    assert not django_user_model.objects.using("users").filter(pk=user.pk).exists()
+    assert StateLog.objects.get().by == user
+
+
+def test_delete_user_clears_by(article, user):
+    article.submit(by=user)
+
+    user.delete()
+
+    assert StateLog.objects.get().by is None
+
+
 def test_description_is_set_when_passed_into_transition(article):
     description = "Lorem ipsum"
     article.submit(description=description)

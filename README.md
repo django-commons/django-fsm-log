@@ -11,8 +11,7 @@ package.
 Logs can be accessed before a transition occurs and before they are persisted to the database
 by enabling a cached backend. See [Advanced Usage](#advanced-usage)
 
-
-### Compatibility
+## Compatibility
 
 - python 3.11+
 - django 5.2+
@@ -182,6 +181,14 @@ your project's settings:
 
 ```python
 DJANGO_FSM_LOG_CACHE_BACKEND = "some_other_cache_backend"
+```
+
+By default, `CachedBackend` keeps a pending log in the cache for 10 seconds.
+If a transition takes longer, for example while stepping through it in a debugger,
+the log can expire before the transition finishes. To allow 60 seconds, add this setting.
+
+```python
+DJANGO_FSM_LOG_CACHE_TIMEOUT = 60
 ```
 
 The StateLog object is now available after the `django_fsm.signals.pre_transition`

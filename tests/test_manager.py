@@ -36,13 +36,22 @@ def test_create_pending_sets_cache_item(article, create_kwargs, mocker):
     mock_cache = mocker.patch("django_fsm_log.managers.cache")
     expected_cache_key = StateLog.pending_objects._get_cache_key_for_object(article)
     StateLog.pending_objects.create(**create_kwargs)
-    cache_key = mock_cache.set.call_args_list[0][0][0]
-    cache_object = mock_cache.set.call_args_list[0][0][1]
+    cache_key, cache_object, timeout = mock_cache.set.call_args.args
+    assert timeout == 10
     assert cache_key == expected_cache_key
     assert cache_object.state == create_kwargs["state"]
     assert cache_object.transition == create_kwargs["transition"]
     assert cache_object.content_object == create_kwargs["content_object"]
     assert cache_object.by == create_kwargs["by"]
+
+
+@pytest.mark.pending_objects
+def test_create_pending_uses_configured_cache_timeout(create_kwargs, mocker, settings):
+    settings.DJANGO_FSM_LOG_CACHE_TIMEOUT = 60
+    mock_cache = mocker.patch("django_fsm_log.managers.cache")
+    log = StateLog.pending_objects.create(**create_kwargs)
+    key = StateLog.pending_objects._get_cache_key_for_object(create_kwargs["content_object"])
+    mock_cache.set.assert_called_once_with(key, log, 60)
 
 
 @pytest.mark.pending_objects

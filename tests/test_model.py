@@ -163,3 +163,38 @@ def test_get_display_state_with_integer(article_integer):
     assert log.get_state_display() == article_integer.get_state_display()
     # only to appease code coverage
     assert str(article_integer) == f"pk={article_integer.pk}"
+
+
+def test_log_not_created_for_unsaved_instance():
+    article = Article()
+    assert article.pk is None
+    assert StateLog.objects.count() == 0
+
+    article.submit()
+
+    assert article.state == "submitted"
+    assert StateLog.objects.count() == 0
+
+
+def test_cached_backend_skips_unsaved_instance():
+    from django_fsm_log.backends import CachedBackend
+
+    article = Article()
+    assert article.pk is None
+
+    CachedBackend.pre_transition_callback(
+        sender=Article,
+        instance=article,
+        name="submit",
+        source="draft",
+        target="submitted",
+    )
+    CachedBackend.post_transition_callback(
+        sender=Article,
+        instance=article,
+        name="submit",
+        source="draft",
+        target="submitted",
+    )
+
+    assert StateLog.objects.count() == 0

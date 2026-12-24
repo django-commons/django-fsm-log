@@ -7,7 +7,7 @@ def _pre_transition_callback(sender, instance, name, source, target, manager, **
     if BaseBackend._get_model_qualified_name__(sender) in settings.DJANGO_FSM_LOG_IGNORED_MODELS:
         return
 
-    if target is None:
+    if target is None or instance.pk is None:
         return
 
     values = {
@@ -63,6 +63,8 @@ class CachedBackend(BaseBackend):
     def post_transition_callback(sender, instance, name, source, target, **kwargs):
         from .models import StateLog
 
+        if instance.pk is None:
+            return
         StateLog.pending_objects.commit_for_object(instance)
 
 

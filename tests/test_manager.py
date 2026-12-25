@@ -82,3 +82,45 @@ def test_get_for_object_calls_cache_get_with_correct_key(mocker, create_kwargs):
     cache_key = StateLog.pending_objects._get_cache_key_for_object(create_kwargs["content_object"])
     StateLog.pending_objects.get_for_object(create_kwargs["content_object"])
     mock_cache.get.assert_called_once_with(cache_key)
+
+
+def test_local_pending_manager_isolates_instances_and_threads(article, user):
+    import threading
+
+    from django_fsm_log.managers import LocalPendingStateLogManager
+
+    manager = LocalPendingStateLogManager()
+    manager.model = StateLog
+
+    other_instance = article.__class__.objects.get(pk=article.pk)
+    log1 = manager.create(
+        by=user, state="submitted", transition="submit", content_object=article
+    )
+    log2 = manager.create(
+        by=user, state="published", transition="publish", content_object=other_instance
+    )
+
+    assert manager.get_for_object(article) is log1
+    assert manager.get_for_object(other_instance) is log2
+
+    thread_seen = {}
+
+    def worker():
+        thread_seen["before"] = manager.get_for_object(article)
+        thread_log = manager.create(
+            by=user, state="draft", transition="reset", content_object=article
+        )
+        thread_seen["own"] = manager.get_for_object(article) is thread_log
+
+    t = threading.Thread(target=worker)
+    t.start()
+    t.join()
+
+    assert thread_seen == {"before": None, "own": True}
+    assert manager.get_for_object(article) is log1
+
+    committed = manager.commit_for_object(article)
+    assert committed is log1
+    assert committed.pk is not None
+    assert manager.get_for_object(article) is None
+    assert manager.get_for_object(other_instance) is log2

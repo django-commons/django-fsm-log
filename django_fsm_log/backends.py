@@ -66,6 +66,28 @@ class CachedBackend(BaseBackend):
         StateLog.pending_objects.commit_for_object(instance)
 
 
+class LocalBackend(BaseBackend):
+    @staticmethod
+    def setup_model(model):
+        from .managers import LocalPendingStateLogManager
+
+        model.add_to_class("pending_objects", LocalPendingStateLogManager())
+
+    @staticmethod
+    def pre_transition_callback(sender, instance, name, source, target, **kwargs):
+        from .models import StateLog
+
+        return _pre_transition_callback(sender, instance, name, source, target, StateLog.pending_objects, **kwargs)
+
+    @staticmethod
+    def post_transition_callback(sender, instance, name, source, target, **kwargs):
+        from .models import StateLog
+
+        if instance.pk is None:
+            return
+        StateLog.pending_objects.commit_for_object(instance)
+
+
 class SimpleBackend(BaseBackend):
     @staticmethod
     def setup_model(model):

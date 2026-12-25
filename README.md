@@ -184,6 +184,12 @@ your project's settings:
 DJANGO_FSM_LOG_CACHE_BACKEND = "some_other_cache_backend"
 ```
 
+If you want access to pending `StateLog` records during transitions without sharing them across concurrent requests via a cache backend, use the thread-local backend instead:
+
+```python
+DJANGO_FSM_LOG_STORAGE_METHOD = "django_fsm_log.backends.LocalBackend"
+```
+
 The StateLog object is now available after the `django_fsm.signals.pre_transition`
 signal is fired, but is deleted from the cache and persisted to the database after `django_fsm.signals.post_transition`
 is fired.

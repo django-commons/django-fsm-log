@@ -1,3 +1,5 @@
+import threading
+
 from django.contrib.contenttypes.models import ContentType
 from django.db import models
 from django.db.models.query import QuerySet
@@ -46,3 +48,37 @@ class PendingStateLogManager(models.Manager):
     def get_for_object(self, obj):
         key = self._get_cache_key_for_object(obj)
         return cache.get(key)
+
+
+class LocalPendingStateLogManager(models.Manager):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._local = threading.local()
+
+    @property
+    def _storage(self):
+        storage = getattr(self._local, "logs", None)
+        if storage is None:
+            storage = {}
+            self._local.logs = storage
+        return storage
+
+    def _get_key_for_object(self, obj):
+        return id(obj)
+
+    def create(self, *args, **kwargs):
+        log = self.model(**kwargs)
+        key = self._get_key_for_object(kwargs["content_object"])
+        self._storage[key] = log
+        return log
+
+    def commit_for_object(self, obj):
+        key = self._get_key_for_object(obj)
+        log = self._storage.pop(key, None)
+        if log is not None:
+            log.save()
+        return log
+
+    def get_for_object(self, obj):
+        key = self._get_key_for_object(obj)
+        return self._storage.get(key)

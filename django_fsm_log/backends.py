@@ -3,11 +3,15 @@ from django_fsm_log.conf import settings
 from .helpers import FSMLogDescriptor
 
 
-def _pre_transition_callback(sender, instance, name, source, target, manager, **kwargs):
-    if BaseBackend._get_model_qualified_name__(sender) in settings.DJANGO_FSM_LOG_IGNORED_MODELS:
-        return
+def _should_log(sender, target):
+    return (
+        target is not None
+        and BaseBackend._get_model_qualified_name__(sender) not in settings.DJANGO_FSM_LOG_IGNORED_MODELS
+    )
 
-    if target is None:
+
+def _pre_transition_callback(sender, instance, name, source, target, manager, **kwargs):
+    if not _should_log(sender, target):
         return
 
     values = {
@@ -63,7 +67,8 @@ class CachedBackend(BaseBackend):
     def post_transition_callback(sender, instance, name, source, target, **kwargs):
         from .models import StateLog
 
-        StateLog.pending_objects.commit_for_object(instance)
+        if _should_log(sender, target):
+            StateLog.pending_objects.commit_for_object(instance)
 
 
 class SimpleBackend(BaseBackend):

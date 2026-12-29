@@ -1,5 +1,7 @@
 import pytest
+from django.core.cache import cache
 
+from django_fsm_log.backends import CachedBackend
 from django_fsm_log.models import StateLog
 
 
@@ -82,3 +84,33 @@ def test_get_for_object_calls_cache_get_with_correct_key(mocker, create_kwargs):
     cache_key = StateLog.pending_objects._get_cache_key_for_object(create_kwargs["content_object"])
     StateLog.pending_objects.get_for_object(create_kwargs["content_object"])
     mock_cache.get.assert_called_once_with(cache_key)
+
+
+@pytest.mark.pending_objects
+@pytest.mark.parametrize(
+    ("name", "target"),
+    [("validate_draft", None), pytest.param("submit", "submitted", marks=pytest.mark.ignore_article)],
+)
+def test_cached_backend_skips_cache_for_unlogged_transitions(article, mocker, name, target):
+    mock_cache = mocker.patch("django_fsm_log.managers.cache")
+    mock_cache.get.return_value = None
+    args = (type(article), article, name, "draft", target)
+
+    CachedBackend.pre_transition_callback(*args)
+    CachedBackend.post_transition_callback(*args)
+
+    mock_cache.set.assert_not_called()
+    mock_cache.get.assert_not_called()
+    assert not StateLog.objects.exists()
+
+
+@pytest.mark.pending_objects
+def test_cached_backend_commits_logged_transition(article, mocker):
+    mocker.patch("django_fsm_log.managers.cache", cache)
+    args = (type(article), article, "submit", "draft", "submitted")
+
+    CachedBackend.pre_transition_callback(*args)
+    CachedBackend.post_transition_callback(*args)
+
+    assert StateLog.objects.for_(article).get().state == "submitted"
+    assert StateLog.pending_objects.get_for_object(article) is None
